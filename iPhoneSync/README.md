@@ -23,9 +23,9 @@
 
 ### Вариант 1. Модуль Magisk (Рекомендуемый)
 Устанавливает приложение как системное (`priv-app`), автоматически выдает нужные разрешения и гарантирует автозапуск при включении устройства:
-1. Скачайте архив **`iphonesync-v1.0.zip`** из релизов или соберите его.
+1. Скачайте архив **`iphonesync-v1.1.0.zip`** из релизов или соберите его.
 2. Откройте **Magisk** (или KernelSU / APatch) -> вкладка **Модули** -> **Установить из хранилища**.
-3. Выберите файл `iphonesync-v1.0.zip` и перезагрузите планшет.
+3. Выберите файл `iphonesync-v1.1.0.zip` и перезагрузите планшет.
 
 ### Вариант 2. Обычный APK
 1. Установите **`iPhoneSync.apk`**.
@@ -54,7 +54,7 @@ iPhoneSync/
 │   ├── customize.sh                  # Скрипт установки прав доступа
 │   ├── service.sh                    # Демон инициализации разрешений при загрузке
 │   └── system/priv-app/IPhoneSync/   # Системное размещение APK
-└── iphonesync-v1.0.zip               # Готовый прошиваемый архив модуля
+└── iphonesync-v1.1.0.zip             # Готовый прошиваемый архив модуля
 ```
 
 ---
@@ -69,6 +69,16 @@ iPhoneSync/
 3. **Media Control:**
    - Обращение к `MediaSessionManager.getActiveSessions()` для отправки команд `getTransportControls().pause()` / `play()`.
    - Запрос `AudioManager.requestAudioFocus(AUDIOFOCUS_GAIN_TRANSIENT)` с аудиоатрибутом речи.
+
+---
+
+## 🔧 Что исправлено в v1.1.0 (автопереподключение)
+- **Гибридная схема BLE:** 2 быстрые прямые попытки (`autoConnect=false`, таймаут `15с`) после обрыва, затем переход в фоновый контроллерный режим `autoConnect=true` (`TRANSPORT_LE`) — без спама `connectGatt()` и разряжающего опроса.
+- **Защита от утечки `gatt_if` и гонок:** все коллбэки `BluetoothGattCallback` идут строго через главный `Handler` с проверкой `gattGeneration` — запоздавший `STATE_DISCONNECTED` от старого соединения больше не рвёт новое.
+- **Устойчивый ANCS-хендшейк:** пауза `600мс` перед `discoverServices()`, автоповторы с `refresh()` кэша GATT, таймаут `18с` на активацию `DATA_SOURCE` / `NOTIF_SOURCE`, полная поддержка API 33+ (`writeDescriptor` / `onCharacteristicChanged` с `byte[]`).
+- **Реакция на события BT и Watchdog:** внутренний `BroadcastReceiver` (`ACTION_STATE_CHANGED`, `BOND_STATE_CHANGED`, `ACL_CONNECTED`/`DISCONNECTED`) + периодический `watchdog` каждые `45с` для выхода из зависшего состояния.
+- **UI и журнал:** кольцевой буфер последних 80 строк с таймстампами, отображение 4 состояний (`ПОДКЛЮЧЕНО` / `ПОДКЛЮЧЕНИЕ` / `ОЖИДАНИЕ IPHONE` / `ОТКЛЮЧЕНО`), scoped-броадкасты `setPackage()` и защита от спама уведомлений (`setOnlyAlertOnce`).
+- **Magisk `service.sh`:** дополнительно выставляет `appops RUN_IN_BACKGROUND / RUN_ANY_IN_BACKGROUND allow` и `standby-bucket active` для защиты от ограничений ZUXOS.
 
 ---
 

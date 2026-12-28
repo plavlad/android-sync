@@ -13,7 +13,12 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.*;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.util.List;
 
 public class MainActivity extends Activity {
     private TextView statusBadge;
@@ -21,15 +26,15 @@ public class MainActivity extends Activity {
     private TextView logTextView;
     private ScrollView logScrollView;
 
-    private BroadcastReceiver updateReceiver = new BroadcastReceiver() {
+    private final BroadcastReceiver updateReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
             if (SyncService.ACTION_STATUS_UPDATE.equals(intent.getAction())) {
                 String logMsg = intent.getStringExtra(SyncService.EXTRA_LOG);
                 String status = intent.getStringExtra(SyncService.EXTRA_STATUS);
-                
+
                 if (status != null) {
-                    updateStatusUI("CONNECTED".equals(status));
+                    updateStatusUI(status);
                 }
                 if (logMsg != null) {
                     appendLog(logMsg);
@@ -41,8 +46,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        
-        // Ensure SyncService is running
+
         Intent sIntent = new Intent(this, SyncService.class);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startForegroundService(sIntent);
@@ -59,9 +63,8 @@ public class MainActivity extends Activity {
         root.setBackgroundColor(Color.parseColor("#121212"));
         root.setPadding(35, 35, 35, 35);
 
-        // Header Title
         TextView title = new TextView(this);
-        title.setText("iPhone Continuity Sync");
+        title.setText("iPhone Continuity Sync v1.1");
         title.setTextSize(22);
         title.setTextColor(Color.WHITE);
         title.setTypeface(null, Typeface.BOLD);
@@ -74,11 +77,10 @@ public class MainActivity extends Activity {
         subtitle.setPadding(0, 5, 0, 25);
         root.addView(subtitle);
 
-        // Status Card
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(30, 25, 30, 25);
-        
+
         GradientDrawable cardBg = new GradientDrawable();
         cardBg.setColor(Color.parseColor("#1E1E1E"));
         cardBg.setCornerRadius(20);
@@ -101,7 +103,7 @@ public class MainActivity extends Activity {
         statusBadge.setTypeface(null, Typeface.BOLD);
         statusBadge.setTextColor(Color.WHITE);
         statusBadge.setPadding(15, 6, 15, 6);
-        
+
         GradientDrawable badgeBg = new GradientDrawable();
         badgeBg.setColor(Color.parseColor("#555555"));
         badgeBg.setCornerRadius(12);
@@ -122,7 +124,6 @@ public class MainActivity extends Activity {
 
         root.addView(card);
 
-        // Control Buttons
         LinearLayout btnRow = new LinearLayout(this);
         btnRow.setOrientation(LinearLayout.HORIZONTAL);
         btnRow.setPadding(0, 25, 0, 20);
@@ -132,7 +133,7 @@ public class MainActivity extends Activity {
             if (SyncService.instance != null) {
                 SyncService.instance.triggerReconnect();
             } else {
-                startService(new Intent(this, SyncService.class));
+                startForegroundService(new Intent(this, SyncService.class));
             }
         });
         btnRow.addView(btnReconnect);
@@ -155,7 +156,6 @@ public class MainActivity extends Activity {
 
         root.addView(btnRow);
 
-        // Console Log View
         TextView logTitle = new TextView(this);
         logTitle.setText("Журнал событий:");
         logTitle.setTextColor(Color.parseColor("#888888"));
@@ -164,8 +164,6 @@ public class MainActivity extends Activity {
         root.addView(logTitle);
 
         logScrollView = new ScrollView(this);
-        logScrollView.setBackgroundColor(Color.parseColor("#0A0A0A"));
-        
         GradientDrawable logBg = new GradientDrawable();
         logBg.setColor(Color.parseColor("#0A0A0A"));
         logBg.setCornerRadius(16);
@@ -180,13 +178,7 @@ public class MainActivity extends Activity {
         logScrollView.addView(logTextView);
 
         root.addView(logScrollView);
-
         setContentView(root);
-
-        // Initial check
-        if (SyncService.instance != null) {
-            updateStatusUI(SyncService.instance.isConnected());
-        }
     }
 
     private Button createButton(String text, String bgColor, String textColor) {
@@ -194,28 +186,36 @@ public class MainActivity extends Activity {
         btn.setText(text);
         btn.setTextColor(Color.parseColor(textColor));
         btn.setTextSize(13);
-        
+
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(Color.parseColor(bgColor));
         bg.setCornerRadius(14);
         btn.setBackground(bg);
-        
+
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f);
         lp.setMargins(6, 0, 6, 0);
         btn.setLayoutParams(lp);
         return btn;
     }
 
-    private void updateStatusUI(boolean connected) {
+    private void updateStatusUI(String state) {
         runOnUiThread(() -> {
             GradientDrawable badgeBg = new GradientDrawable();
             badgeBg.setCornerRadius(12);
-            if (connected) {
+            if (SyncService.STATE_CONNECTED.equals(state)) {
                 statusBadge.setText(" ● ПОДКЛЮЧЕНО ");
                 badgeBg.setColor(Color.parseColor("#1B5E20"));
                 statusBadge.setTextColor(Color.parseColor("#A5D6A7"));
+            } else if (SyncService.STATE_CONNECTING.equals(state)) {
+                statusBadge.setText(" ◐ ПОДКЛЮЧЕНИЕ... ");
+                badgeBg.setColor(Color.parseColor("#E65100"));
+                statusBadge.setTextColor(Color.parseColor("#FFE0B2"));
+            } else if (SyncService.STATE_WAITING.equals(state)) {
+                statusBadge.setText(" ○ ОЖИДАНИЕ IPHONE ");
+                badgeBg.setColor(Color.parseColor("#4A148C"));
+                statusBadge.setTextColor(Color.parseColor("#E1BEE7"));
             } else {
-                statusBadge.setText(" ○ ОЖИДАНИЕ... ");
+                statusBadge.setText(" ○ ОТКЛЮЧЕНО ");
                 badgeBg.setColor(Color.parseColor("#B71C1C"));
                 statusBadge.setTextColor(Color.parseColor("#EF9A9A"));
             }
@@ -232,6 +232,21 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void syncSnapshotFromService() {
+        SyncService svc = SyncService.instance;
+        if (svc == null) return;
+        updateStatusUI(svc.getConnectionState());
+        List<String> lines = svc.getRecentLogs();
+        if (logTextView != null && !lines.isEmpty()) {
+            StringBuilder sb = new StringBuilder();
+            for (String l : lines) {
+                sb.append(l).append('\n');
+            }
+            logTextView.setText(sb.toString());
+            logScrollView.post(() -> logScrollView.fullScroll(View.FOCUS_DOWN));
+        }
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
@@ -241,10 +256,7 @@ public class MainActivity extends Activity {
         } else {
             registerReceiver(updateReceiver, filter);
         }
-
-        if (SyncService.instance != null) {
-            updateStatusUI(SyncService.instance.isConnected());
-        }
+        syncSnapshotFromService();
     }
 
     @Override
